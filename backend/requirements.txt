@@ -1,0 +1,25 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+pydantic-settings==2.7.0
+python-dotenv==1.0.1
+python-multipart==0.0.20
+
+# Base de données & pgvector
+sqlalchemy==2.0.36
+psycopg[binary]==3.2.3
+pgvector>=0.2.5,<0.3.0
+
+# LangChain, Groq & PDF
+langchain==0.3.14
+langchain-core==0.3.29
+langchain-community==0.3.14
+langchain-text-splitters==0.3.5
+langchain-groq==0.2.3
+langchain-postgres==0.0.12
+langchain-huggingface==0.1.2
+pymupdf
+
+# Embeddings locaux (voir note Render ci-dessous)
+#sentence-transformers==3.3.1
+
+flashrank
