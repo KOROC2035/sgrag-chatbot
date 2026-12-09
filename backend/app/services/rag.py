@@ -1,8 +1,11 @@
+import os
+import httpx
 from functools import lru_cache
 from typing import List
 from pydantic import ConfigDict
 from sqlalchemy import text
 from groq import BadRequestError
+from typing import Optional, Sequence
 
 from langchain_groq import ChatGroq
 from langchain_core.documents import Document
@@ -10,6 +13,9 @@ from langchain_core.retrievers import BaseRetriever
 from langchain_core.callbacks import CallbackManagerForRetrieverRun
 from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.messages import HumanMessage, AIMessage
+from langchain_core.callbacks import Callbacks
+from langchain_core.documents import Document
+from langchain_core.documents.compressor import BaseDocumentCompressor
 from langchain.chains import create_history_aware_retriever, create_retrieval_chain
 from langchain.chains.combine_documents import create_stuff_documents_chain
 from langchain.retrievers import ContextualCompressionRetriever
@@ -108,6 +114,48 @@ def get_llm() -> ChatGroq:
     )
 
 
+class JinaRerankCompressor(BaseDocumentCompressor):
+    """Re-ranking via l'API Jina AI (0 Mo de RAM sur Render)."""
+
+    api_key: str
+    model: str = "jina-reranker-v2-base-multilingual"
+    top_n: int = 8
+
+    def compress_documents(
+        self,
+        documents: Sequence[Document],
+        query: str,
+        callbacks: Optional[Callbacks] = None,
+    ) -> Sequence[Document]:
+        if not documents:
+            return []
+
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+        }
+        payload = {
+            "model": self.model,
+            "query": query,
+            "top_n": min(self.top_n, len(documents)),
+            "documents": [doc.page_content for doc in documents],
+        }
+
+        try:
+            resp = httpx.post(
+                "https://api.jina.ai/v1/rerank",
+                headers=headers,
+                json=payload,
+                timeout=30.0,
+            )
+            resp.raise_for_status()
+            results = resp.json().get("results", [])
+            return [documents[r["index"]] for r in results]
+        except Exception as e:
+            print("ERREUR JINA RERANK (fallback sans rerank) :", repr(e), flush=True)
+            return list(documents[: self.top_n])
+
+
 @lru_cache(maxsize=1)
 def build_rag_chain():
     llm = get_llm()
@@ -116,7 +164,14 @@ def build_rag_chain():
         k_vector=15,
         k_keyword=15,
     )
-    compressor = FlashrankRerank(model="ms-marco-MultiBERT-L-12", top_n=8)
+    
+    jina_key = os.getenv("JINA_API_KEY")
+    if jina_key:
+        compressor = JinaRerankCompressor(api_key=jina_key, top_n=8)
+    else:
+        from langchain_community.document_compressors import FlashrankRerank
+        compressor = FlashrankRerank(model="ms-marco-MultiBERT-L-12", top_n=8)
+        
     retriever = ContextualCompressionRetriever(
         base_compressor=compressor,
         base_retriever=hybrid_retriever,

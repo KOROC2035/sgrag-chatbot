@@ -22,4 +22,4 @@ pymupdf
 # Embeddings locaux (voir note Render ci-dessous)
 #sentence-transformers==3.3.1
 
-flashrank
+#flashrank
