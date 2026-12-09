@@ -1,5 +1,6 @@
 import shutil
 import json
+import traceback
 from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from fastapi.responses import StreamingResponse
@@ -118,9 +119,10 @@ def chat_stream(payload: ChatRequest, db: Session = Depends(get_db)):
             db.commit()
             yield f"data: {json.dumps({'type': 'done'})}\n\n"
         except Exception as e:
-            print("ERREUR STREAM GROQ :", repr(e))
-            yield f"data: {json.dumps({'type': 'error', 'detail': 'Erreur lors de la génération.'})}\n\n"
-
+            traceback.print_exc()
+            print("ERREUR STREAM GROQ :", repr(e), flush=True)
+            yield f"data: {json.dumps({'type': 'error', 'detail': str(e)})}\n\n"
+            
     return StreamingResponse(
         event_generator(),
         media_type="text/event-stream",
